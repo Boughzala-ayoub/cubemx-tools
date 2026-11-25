@@ -5,6 +5,8 @@ Headless control of STM32CubeMX — create and configure complete STM32 projects
 `STM32CubeMX.exe -q` scripting console as a black box; all project state lives in the
 plain-text `.ioc` file, so every operation is stateless.
 
+> Independent personal project driving STM32CubeMX's public `-q` scripting interface. Not affiliated with or endorsed by STMicroelectronics.
+
 Two frontends over one engine:
 
 | Module | What it is |
@@ -39,6 +41,56 @@ cubemx configure ./out/IoTNode.ioc "set mode ETH RMII" "set mode I2C1 I2C"
 cubemx pinout ./out/IoTNode.ioc             # verify
 ```
 
+## Git-native projects: `.cube`
+
+`.ioc` files do not merge. The pin registry is indexed in physical pin order, so adding one
+peripheral renumbers every entry after it and a two-line change arrives as a two-hundred-line
+diff. The accepted workaround on ST's forum is that one person at a time is allowed to touch
+the file.
+
+`extract` converts a `.ioc` into a `.cube` file you commit; `apply` converts it back. The
+`.ioc` becomes a build artifact you can gitignore.
+
+```
+cubemx extract out/demo.ioc      # -> out/demo.cube, the file you commit
+cubemx apply   out/demo.cube     # -> out/demo.ioc, the file CubeMX opens
+```
+
+What `.cube` changes, and nothing else:
+
+- `Mcu.IP0..n` / `Mcu.Pin0..n` become unordered `Mcu.IPs+=` / `Mcu.Pins+=` sets, so adding a
+  peripheral adds lines instead of shifting them.
+- Comma-packed `*.IPParameters` values become one item per line.
+- `MxCube.Version`, `MxDb.Version` and `functionlistsort` are dropped, so two people on
+  different CubeMX releases stop conflicting. `apply` writes a deliberately old version stamp
+  and lets CubeMX's migration path rewrite all three.
+
+Measured on CubeMX 6.18: adding SPI1 to a small project touches 39 lines of `.ioc` and 20 of
+`.cube`. `apply(extract(x))` is a fixed point once CubeMX has normalized the project once.
+
+### Merging
+
+A `.cube` file is a sorted set, and git merges lines, so two branches adding different
+peripherals still collide positionally. Register the set-aware driver and they stop:
+
+```
+git config merge.cube.name   "STM32 .cube set-aware merge"
+git config merge.cube.driver "java -jar /path/to/cubemx.jar merge %O %A %B"
+echo "*.cube merge=cube" >> .gitattributes
+```
+
+Two branches, one adding SPI1 and one adding USART3, then `git merge`:
+
+| File | Result |
+|---|---|
+| `board.cube` | merged clean, both peripherals present, pinout verified |
+| `board.ioc` | 4 conflicts |
+
+`+=` sets never conflict (everything either side added, minus anything either side removed).
+Only two sides setting the same key to different values is a real conflict, and those are
+written with ordinary markers for a human.
+
+
 ## AI skill (drive the CLI from any agent)
 
 `.claude/skills/cubemx-cli/SKILL.md` is a Claude Code skill that teaches an AI to drive
@@ -66,3 +118,7 @@ Tools: `cubemx_new_project`, `cubemx_configure`, `cubemx_read_ioc`, `cubemx_writ
   use F4/F7/G4/L4/G0. Not a tool limitation; it's CubeMX.
 - CubeMX does not validate parameter values you set, so use `cubemx params` to get the
   correct value strings from its own IP database.
+- CubeMX resolves a bare relative path (`config load demo.ioc`) against something other than
+  the working directory, finds nothing, and still prints `OK` — the load silently does nothing
+  and the following `saveas` writes nothing. Every path is made absolute before it reaches the
+  console, so this cannot bite through this tool.

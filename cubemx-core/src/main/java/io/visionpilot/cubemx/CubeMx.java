@@ -28,6 +28,17 @@ public final class CubeMx {
     /** Cap applied only when {@code capOutput} is set (keeps MCP token cost bounded). */
     private static final int MAX_OUTPUT_CHARS = 8_000;
 
+    /**
+     * Console commands whose argument is a file path. CubeMX resolves a bare relative path
+     * ({@code config load demo.ioc}) against something other than the working directory,
+     * finds nothing, and still prints {@code OK} - so the load silently does nothing and the
+     * following {@code saveas} writes nothing. {@code ./demo.ioc} works. Rather than rely on
+     * every caller remembering the prefix, make the path absolute here, which is the one
+     * place the CLI, the MCP server and raw scripts all pass through.
+     */
+    private static final java.util.regex.Pattern PATH_COMMAND =
+            java.util.regex.Pattern.compile("^(config load|config saveas|csv pinout)[ 	]+([^ 	].*)$");
+
     private final Path home;
 
     /**
@@ -67,7 +78,8 @@ public final class CubeMx {
         Path script = Files.createTempFile("cubemx-", ".txt");
         try {
             // Always terminate the session; a script without 'exit' hangs the console.
-            String body = String.join(System.lineSeparator(), commands);
+            String body = commands.stream().map(CubeMx::absolutePaths)
+                    .collect(java.util.stream.Collectors.joining(System.lineSeparator()));
             if (commands.stream().noneMatch(c -> c.trim().equalsIgnoreCase("exit"))) {
                 body += System.lineSeparator() + "exit";
             }
@@ -98,6 +110,27 @@ public final class CubeMx {
         } finally {
             Files.deleteIfExists(script);
         }
+    }
+
+    /** Rewrites a path-taking console command to use an absolute path. See {@link #PATH_COMMAND}. */
+    static String absolutePaths(String command) {
+        var m = PATH_COMMAND.matcher(command.trim());
+        return m.matches() ? m.group(1) + " " + Path.of(m.group(2).trim()).toAbsolutePath().normalize() : command;
+    }
+
+    /** Self-check: {@code java -cp cubemx-core/target/classes io.visionpilot.cubemx.CubeMx} */
+    public static void main(String[] args) {
+        String abs = Path.of("demo.ioc").toAbsolutePath().toString();
+        if (!absolutePaths("config load demo.ioc").equals("config load " + abs)) {
+            throw new AssertionError("a bare relative path must be made absolute");
+        }
+        if (!absolutePaths("config saveas ./demo.ioc").equals("config saveas " + abs)) {
+            throw new AssertionError("a ./ relative path must be made absolute");
+        }
+        if (!absolutePaths("set mode USART2 Asynchronous").equals("set mode USART2 Asynchronous")) {
+            throw new AssertionError("commands that take no path must be left alone");
+        }
+        System.out.println("CubeMx self-check passed");
     }
 
     /** True if the output contains a CubeMX failure marker (KO line or a timeout). */
