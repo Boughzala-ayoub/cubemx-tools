@@ -62,7 +62,8 @@ cubemx pinout ./out/IoTNode.ioc          # verify signals landed
 ## Notes
 
 - ~7s startup per call (each invocation boots CubeMX). Batch commands into one
-  `configure` call when you can.
+  `configure` call when you can, or use [mxBroker](https://github.com/Boughzala-ayoub/mxBroker),
+  which keeps one CubeMX session warm so each command takes ~1s.
 - The STM32H7 family hangs in headless mode (a power-supply dialog CubeMX can't show);
   use F4/F7/G4/L4/G0. Not a CLI limitation — it's CubeMX.
 - Don't run two invocations against the same `.ioc` at once (file race); different

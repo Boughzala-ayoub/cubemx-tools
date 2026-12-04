@@ -15,6 +15,10 @@ Two frontends over one engine:
 | `cubemx-cli` | A `cubemx` command-line tool (see [cubemx-cli/README](cubemx-cli/README.md)) |
 | `cubemx-mcp` | An MCP server exposing the same engine to AI agents |
 
+Every call here boots CubeMX from scratch. If you run many commands in a row, the sibling
+project [mxBroker](https://github.com/Boughzala-ayoub/mxBroker) keeps one CubeMX session
+loaded in a daemon instead, so each command is a ~1s round-trip.
+
 ## Build
 
 Requires JDK 21 and Maven 3.9+.
@@ -113,7 +117,8 @@ Tools: `cubemx_new_project`, `cubemx_configure`, `cubemx_read_ioc`, `cubemx_writ
 
 ## Notes
 
-- ~7s startup per invocation (each boots CubeMX). Batch commands into one `configure` call.
+- ~7s startup per invocation (each boots CubeMX). Batch commands into one `configure` call,
+  or use [mxBroker](https://github.com/Boughzala-ayoub/mxBroker) to keep CubeMX warm.
 - The STM32H7 family hangs in headless mode (a power-supply dialog CubeMX cannot show) —
   use F4/F7/G4/L4/G0. Not a tool limitation; it's CubeMX.
 - CubeMX does not validate parameter values you set, so use `cubemx params` to get the
